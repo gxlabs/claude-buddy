@@ -4,7 +4,7 @@ Clawd, the Claude Code mascot, on a round desk display that shows what your
 Claude Code agents are doing. An agent is a running session or a subagent
 that a session has working for it.
 
-![Claude Buddy on a desk, showing two working agents](docs/claude-buddy.jpg)
+![Claude Buddy on a desk, showing one working agent as Clawd cooking](docs/claude-buddy.jpg)
 
 - **Headline**: "2 working" (orange), or "no sessions" (grey) when nothing
   is working
