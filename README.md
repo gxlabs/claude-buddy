@@ -6,14 +6,16 @@ that a session has working for it.
 
 ![Claude Buddy on a desk, showing two working agents](docs/claude-buddy.jpg)
 
-- **Headline**: "2 working" (orange) or "all 4 idle" (grey)
+- **Headline**: "2 working" (orange), or "no sessions" (grey) when nothing
+  is working
 - **The Clawds**: one pixel-art Clawd per agent, drawn from the terminal logo
   (18x10 pixels). Each working agent gets a big orange one with its legs
   scurrying and its arms typing. They shrink as more agents start, and up to
   12 fit. Idle sessions are not shown: the Mac leaves them out of what it sends.
   A session running a `/loop` carries a circular arrow at its shoulder.
   The scene hops when an agent finishes. A single grey Clawd sits with its
-  eyes shut when the Mac isn't sending anything
+  eyes shut when the Mac isn't sending anything. With nothing working, one
+  orange Clawd stands still
 - **Agent line**: one agent at a time, marked by a bar under its Clawd. It
   shows what the agent is doing and a status such as `Editing · 2m`
   or `Running · 40s`
@@ -34,6 +36,11 @@ lines:
 | status (12px) | Idle, Working, Thinking, Writing, Editing, Reading, Running, Searching, Browsing, Delegating + `· 45s/12m/5h/3d/9d+` | `Delegating · 59m`, about 105px of 170 |
 | name (14px) | what the agent is doing, capped at 32 ASCII chars by the Mac | 32 typical chars, 238px over two 184px lines |
 
+The firmware keeps `all N idle`, `idle` and the Idle status for idle
+sessions, drawn as a strip of small brown Clawds. The Mac does not send idle
+sessions today, so these do not appear unless you raise `MAX_IDLE` in
+`host/claude_buddy.py`.
+
 Widths are measured from the font tables in `firmware/main/fonts`. Labels
 never scroll or ellipsize. The name wraps at word boundaries, and anything
 past two lines is clipped. A session's name is its `/rename` name if you set
@@ -52,7 +59,9 @@ touch). The display and touch drivers are copied from `../now-playing`
 `host/claude_buddy.py` uses only the standard library and runs on the system
 `/usr/bin/python3`. It reads `~/.claude/sessions/*.json`, which Claude Code
 keeps for each running session, plus the tail of each busy session's
-transcript to tell editing from running from thinking. It also lists each
+transcript to tell editing from running from thinking. A session in a
+container that shares `~/.claude` counts as running while its files have
+changed recently, because its process ID means nothing on the Mac. It also lists each
 session's `subagents/` folder. A subagent counts as working until its
 `meta.json` says `finished`, or its transcript has been quiet for 10 minutes.
 It sends one JSON line a second to the display. No hooks, no Claude Code settings
@@ -95,8 +104,8 @@ Mac to device, newline-terminated JSON, about once a second:
 {"s":[{"i":"16ed6433","n":"Fix login redirect","k":"edit","t":125}]}
 ```
 
-One entry per agent, at most 12. Idle sessions are left out (`MAX_IDLE` in the host script). `i` is a stable id
-(at most 8 chars) that keeps the selection on the same agent between frames.
+One entry per agent, at most 12. Idle sessions are left out (`MAX_IDLE` in
+the host script). `i` is a stable id (at most 8 chars) that keeps the selection on the same agent between frames.
 `n` is the name (at most 32 chars), `k` one of `idle work think write edit
 read bash search web agent`, and `t` the number of seconds in that state. The
 device turns the code into a word; unknown codes show as Working. A session
