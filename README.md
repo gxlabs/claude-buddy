@@ -57,7 +57,7 @@ It probes `/dev/cu.usbmodem*` for a device that answers `CB:ACK`, so it
 coexists with other USB serial gadgets. Only one program can hold the port, so
 quit NowPlayingDisplay (or anything else using it) first.
 
-To use it on another Mac, copy this folder over and run `host/install.sh`. The
+To use it on another Mac, clone this repo and run `host/install.sh`. The
 firmware works with whichever Mac it's plugged into.
 
 ## Firmware
