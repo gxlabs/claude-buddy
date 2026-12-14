@@ -45,6 +45,21 @@ cd firmware && idf.py set-target esp32c6 && idf.py build && idf.py -p /dev/cu.us
 cd .. && host/install.sh
 ```
 
+On Glen's main Mac the IDF venv was built with Homebrew Python 3.13, so put
+`/opt/homebrew/opt/python@3.13/libexec/bin` first on `PATH` before sourcing
+`~/esp/esp-idf-v5.5/export.sh` (with system Python 3.9 it can't find the env).
+
+## Cutting a release
+
+```bash
+cd firmware && idf.py build && idf.py merge-bin -o claude-buddy-esp32c6.bin
+gh release create vX.Y build/claude-buddy-esp32c6.bin --title "vX.Y — ..." --notes "..."
+```
+
+The asset name stays `claude-buddy-esp32c6.bin`; the site page
+(gxlabs.github.io `claude-buddy/index.html`) links to it by version, so bump
+that link too.
+
 `managed_components/`, `build/` and `sdkconfig` are gitignored; `idf.py`
 regenerates them from `dependencies.lock` and `sdkconfig.defaults`.
 

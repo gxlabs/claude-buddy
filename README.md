@@ -97,7 +97,15 @@ firmware works with whichever Mac it's plugged into.
 
 ## Firmware
 
-ESP-IDF 5.5.
+Prebuilt: grab `claude-buddy-esp32c6.bin` from the
+[latest release](https://github.com/gxlabs/claude-buddy/releases/latest) and
+flash it to offset `0x0`:
+
+```bash
+esptool.py --chip esp32c6 --port /dev/cu.usbmodem* write_flash 0x0 claude-buddy-esp32c6.bin
+```
+
+From source, with ESP-IDF 5.5:
 
 ```bash
 cd firmware
