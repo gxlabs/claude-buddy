@@ -56,9 +56,9 @@ cd firmware && idf.py build && idf.py merge-bin -o claude-buddy-esp32c6.bin
 gh release create vX.Y build/claude-buddy-esp32c6.bin --title "vX.Y — ..." --notes "..."
 ```
 
-The asset name stays `claude-buddy-esp32c6.bin`; the site page
-(gxlabs.github.io `claude-buddy/index.html`) links to it by version, so bump
-that link too.
+Keep the asset name `claude-buddy-esp32c6.bin`: the site page
+(gxlabs.github.io `claude-buddy/index.html`) and the README link to
+`releases/latest/download/claude-buddy-esp32c6.bin`.
 
 `managed_components/`, `build/` and `sdkconfig` are gitignored; `idf.py`
 regenerates them from `dependencies.lock` and `sdkconfig.defaults`.
