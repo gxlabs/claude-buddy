@@ -2,10 +2,11 @@
 
 #include <stdbool.h>
 #include "lvgl.h"
+#include "clawd_art.h"
 
-/* The Clawd scene: one pixel-art Claude Code mascot per agent. Working agents
-   are big, orange and busy (legs scurrying, arms typing); idle ones wait in a
-   strip of minis along the bottom. See clawd_art.h for the art itself. */
+/* The Clawd scene: the Claude Code mascot, one per agent. A single working
+   agent gets a whole animated scene; several share the screen. See
+   clawd_art.h for the drawing and clawd_sprites.h for the art. */
 
 #define CLAWD_SCENE_W 180
 #define CLAWD_SCENE_H 100
@@ -18,10 +19,11 @@ void clawd_set_base_y(int y);
 /* Mac not connected: one grey Clawd, sat down with its eyes shut. */
 void clawd_set_asleep(void);
 
-/* working[i] says whether agent i is working and loop[i] whether it runs a
-   /loop (it gets a circular arrow); `selected` gets the marker. count == 0
-   shows a single idle Clawd. */
-void clawd_set_agents(const bool *working, const bool *loop, int count, int selected);
+/* working[i] says whether agent i is working, loop[i] whether it runs a
+   /loop (it gets a circular arrow) and act[i] (clawd_act_t) what it is shown
+   doing when it has the screen to itself; `selected` gets the marker.
+   count == 0 shows a single Clawd, juggling. */
+void clawd_set_agents(const bool *working, const bool *loop, const uint8_t *act, int count, int selected);
 
 /* Little hop, e.g. when an agent finishes. */
 void clawd_hop(void);

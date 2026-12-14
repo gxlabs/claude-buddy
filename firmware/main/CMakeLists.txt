@@ -1,5 +1,5 @@
 idf_component_register(
-    SRCS "main.c" "link.c" "ui.c" "clawd.c" "clawd_art.c"
+    SRCS "main.c" "link.c" "ui.c" "clawd.c" "clawd_art.c" "clawd_sprites.c"
          "xiao_c6_display.c" "xiao_c6_touch.c"
          "fonts/montserrat_ext_12.c" "fonts/montserrat_ext_14.c"
          "fonts/montserrat_ext_16.c" "fonts/montserrat_ext_18.c"

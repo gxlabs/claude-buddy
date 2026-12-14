@@ -57,5 +57,8 @@ regenerates them from `dependencies.lock` and `sdkconfig.defaults`.
   them over two lines.
 - Size limits are duplicated: `MAX_AGENTS`, `NAME_MAX` and `ID_MAX` in
   `host/claude_buddy.py` must match `firmware/main/buddy.h`.
+- `firmware/main/clawd_sprites.c` is generated; change
+  `firmware/tools/gen_clawd_sprites.py` or the art in `firmware/assets/clawd`
+  (MIT, from Autonomous's openharness) and run the script (needs Pillow).
 - License is GPLv3 (display/touch drivers came from the GPLv3 now-playing
   project) — keep it that way.

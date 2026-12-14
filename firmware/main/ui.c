@@ -10,7 +10,7 @@
 /* 240x240 round panel.
 
         "2 working"          headline
-       (Clawd) (Clawd)       one Clawd per agent; idle ones are minis
+       (Clawd) (Clawd)       one Clawd per agent; one alone gets a whole scene
      Fix login redirect      selected agent, up to two lines
        Editing · 2m          what it's doing
 
@@ -91,6 +91,17 @@ static void set_name(const char *name)
     else         lv_obj_add_flag(s_name, LV_OBJ_FLAG_HIDDEN);
 }
 
+/* What Clawd is shown doing for each kind of work: building for changes to
+   the project, posting a letter for words going out, cooking otherwise. */
+static uint8_t kind_act(uint8_t kind)
+{
+    switch (kind) {
+    case KIND_EDITING: case KIND_RUNNING:      return CLAWD_ACT_BUILD;
+    case KIND_WRITING: case KIND_DELEGATING:   return CLAWD_ACT_SEND;
+    default:                                   return CLAWD_ACT_COOK;
+    }
+}
+
 static void render(void)
 {
     if (!s_connected) {
@@ -105,12 +116,14 @@ static void render(void)
     if (s_sel >= s_state.count) s_sel = 0;
     int working = 0;
     bool is_working[BUDDY_MAX_SESSIONS], is_loop[BUDDY_MAX_SESSIONS];
+    uint8_t act[BUDDY_MAX_SESSIONS];
     for (int i = 0; i < s_state.count; i++) {
         is_working[i] = buddy_working(&s_state.s[i]);
         working += is_working[i];
         is_loop[i] = s_state.s[i].loop;
+        act[i] = kind_act(s_state.s[i].kind);
     }
-    clawd_set_agents(is_working, is_loop, s_state.count, s_sel);
+    clawd_set_agents(is_working, is_loop, act, s_state.count, s_sel);
 
     char head[32];
     if (s_state.count == 0) {

@@ -4,14 +4,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Turns the agent list into a clawd_scene_t ten times a second and repaints
-   the canvas only when the scene actually changed. No easing anywhere: every
-   movement is a discrete step on a slow clock. */
+/* Turns the agent list into a clawd_scene_t on a fast tick and repaints the
+   canvas only when the scene, or its animation step, actually changed. */
 
-#define TICK_MS         100
-#define WALK_STEP_MS    300              /* working: legs and arms */
-#define LOOK_STEP_MS    1600             /* working: eyes glance */
-#define BLINK_MS        150
+#define TICK_MS         25               /* the fastest scene steps every 55 ms */
 #define HOP_MS          300
 #define HOP_PX          4
 
@@ -25,23 +21,10 @@ static int s_base_y;
 
 static bool s_asleep = true;
 static bool s_working[MAX_AGENTS], s_loop[MAX_AGENTS];
+static uint8_t s_act[MAX_AGENTS];
 static int s_count, s_selected;
 
-static uint32_t s_next_blink, s_blink_until, s_hop_until;
-static int s_blinker;                      /* which actor blinks this time */
-
-static clawd_pose_t working_pose(uint32_t now, int i)
-{
-    static const uint8_t arms[4] = { CLAWD_ARMS_LEVEL, CLAWD_ARMS_LEFT_UP, CLAWD_ARMS_LEVEL, CLAWD_ARMS_RIGHT_UP };
-    static const int8_t looks[4] = { 0, 1, 0, -1 };
-    /* Offset each one by its index so a crowd doesn't move in unison. */
-    uint32_t step = now / WALK_STEP_MS + (uint32_t)i;
-    return (clawd_pose_t){
-        .arms = arms[step & 3],
-        .legs = (step & 1) ? CLAWD_LEGS_WALK_A : CLAWD_LEGS_WALK_B,
-        .look = looks[(now / LOOK_STEP_MS + (uint32_t)i) & 3],
-    };
-}
+static uint32_t s_hop_until;
 
 static void build_scene(clawd_scene_t *sc, uint32_t now)
 {
@@ -50,7 +33,7 @@ static void build_scene(clawd_scene_t *sc, uint32_t now)
 
     if (s_asleep) {
         sc->n_big = 1;
-        sc->big[0] = (clawd_actor_t){ .pose = { .legs = CLAWD_LEGS_TUCKED, .shut = 1 }, .tone = CLAWD_TONE_ASLEEP };
+        sc->big[0].tone = CLAWD_TONE_ASLEEP;
         return;
     }
 
@@ -61,8 +44,9 @@ static void build_scene(clawd_scene_t *sc, uint32_t now)
         if (s_working[i]) {
             if (sc->n_big >= CLAWD_MAX_BIG) continue;
             if (i == s_selected && s_count > 1) sc->marked_big = sc->n_big;
-            sc->big[sc->n_big] = (clawd_actor_t){ .pose = working_pose(now, sc->n_big), .tone = CLAWD_TONE_ACTIVE,
-                                                 .loop = s_loop[i] };
+            sc->big[sc->n_big].tone = CLAWD_TONE_ACTIVE;
+            sc->big[sc->n_big].loop = s_loop[i];
+            sc->big[sc->n_big].act = s_act[i];
             sc->n_big++;
         } else if (s_count > 1) {
             if (sc->n_mini >= CLAWD_MAX_MINI) continue;
@@ -72,20 +56,13 @@ static void build_scene(clawd_scene_t *sc, uint32_t now)
         }
     }
 
-    /* Nobody working: one Clawd stands in, idle (for the selected agent, or
-       for no agents at all). */
-    if (n_working == 0) sc->n_big = 1;
-
-    int actors = sc->n_big + sc->n_mini;
-    if ((int32_t)(now - s_next_blink) >= 0) {
-        s_blinker = rand() % actors;
-        s_blink_until = now + BLINK_MS;
-        s_next_blink = now + 2000 + (uint32_t)(rand() % 3000);
+    /* Nobody working: one Clawd stands in (for the selected agent, or for no
+       agents at all), and juggles if it has the screen to itself. */
+    if (n_working == 0) {
+        sc->n_big = 1;
+        sc->relaxing = 1;
     }
-    if ((int32_t)(s_blink_until - now) > 0 && s_blinker < actors) {
-        clawd_actor_t *a = s_blinker < sc->n_big ? &sc->big[s_blinker] : &sc->mini[s_blinker - sc->n_big];
-        a->pose.shut = 1;
-    }
+    sc->step = clawd_scene_step(sc, now);
 }
 
 static void tick_cb(lv_timer_t *t)
@@ -108,21 +85,13 @@ lv_obj_t *clawd_create(lv_obj_t *parent)
 {
     s_pal = (clawd_palette_t){
         .bg     = lv_color_to_u16(lv_color_hex(0x141413)),
-        .eye    = lv_color_to_u16(lv_color_hex(0x141413)),
         .marker = lv_color_to_u16(lv_color_hex(0xF0EEE6)),
-        .tone = {
-            [CLAWD_TONE_ACTIVE] = lv_color_to_u16(lv_color_hex(0xD97757)),
-            [CLAWD_TONE_MUTED]  = lv_color_to_u16(lv_color_hex(0x7D5346)),
-            [CLAWD_TONE_ASLEEP] = lv_color_to_u16(lv_color_hex(0x5A5550)),
-        },
     };
-    srand(lv_tick_get() ^ 0x5eed);
 
     s_canvas = lv_canvas_create(parent);
     lv_canvas_set_buffer(s_canvas, s_buf, CLAWD_SCENE_W, CLAWD_SCENE_H, LV_COLOR_FORMAT_RGB565);
     lv_obj_remove_flag(s_canvas, LV_OBJ_FLAG_CLICKABLE);
 
-    s_next_blink = lv_tick_get() + 2000;
     memset(&s_prev, 0xff, sizeof(s_prev));     /* force the first paint */
     tick_cb(NULL);
     lv_timer_create(tick_cb, TICK_MS, NULL);
@@ -140,7 +109,7 @@ void clawd_set_asleep(void)
     s_asleep = true;
 }
 
-void clawd_set_agents(const bool *working, const bool *loop, int count, int selected)
+void clawd_set_agents(const bool *working, const bool *loop, const uint8_t *act, int count, int selected)
 {
     if (count > MAX_AGENTS) count = MAX_AGENTS;
     s_asleep = false;
@@ -149,6 +118,7 @@ void clawd_set_agents(const bool *working, const bool *loop, int count, int sele
     for (int i = 0; i < count; i++) {
         s_working[i] = working[i];
         s_loop[i] = loop[i];
+        s_act[i] = act[i];
     }
 }
 
