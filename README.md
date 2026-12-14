@@ -35,7 +35,7 @@ word boundary to fit, so `stretchi-ios` shows as `stretchi`.
 
 Seeed XIAO ESP32-C6 + Seeed Round Display for XIAO (GC9A01A 240x240, CHSC6X
 touch). The display and touch drivers are copied from `../now-playing`
-(GPLv3, see `LICENSE.now-playing`).
+(GPLv3), so this project is GPLv3 too; see `LICENSE`.
 
 ## Mac side
 
