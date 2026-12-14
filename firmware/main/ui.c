@@ -1,6 +1,7 @@
 #include "ui.h"
 #include "clawd.h"
 #include "display.h"
+#include "link.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -19,7 +20,10 @@
 
    The headline and status words are fixed and were measured against the
    fonts (see README). The name comes from the Mac, wraps at word boundaries
-   and is clipped to two lines; it never scrolls or ellipsizes. */
+   and is clipped to two lines; it never scrolls or ellipsizes.
+
+   Plugged into a computer that sends nothing, the scene and agent line give
+   way to a QR code for the install instructions. */
 
 static const char *TAG = "ui";
 
@@ -41,9 +45,21 @@ LV_FONT_DECLARE(montserrat_ext_20);
 #define BL_DIM           30
 #define BL_ASLEEP        8
 
+/* A computer on the port but no frames for this long: nothing is feeding us,
+   so offer the install instructions. Long enough to ride out the feeder
+   restarting or the Mac waking up. */
+#define SETUP_AFTER_MS   15000
+#define SETUP_BRIGHT_MS  (2 * 60 * 1000)    /* then the QR dims, until a touch */
+#define SETUP_URL        "https://github.com/gxlabs/claude-buddy#mac-side"
+#define SETUP_QR_PX      132                /* version 4, 33 modules of 4 px */
+
 static lv_obj_t *s_headline;
 static lv_obj_t *s_name;
 static lv_obj_t *s_activity;
+static lv_obj_t *s_clawd;
+static lv_obj_t *s_text;
+static lv_obj_t *s_setup;            /* the QR card */
+static lv_obj_t *s_setup_note;
 
 static buddy_state_t s_state;
 static int s_sel;
@@ -53,6 +69,9 @@ static uint32_t s_last_busy_ms;      /* last time anything was working / touched
 static bool s_connected;
 static int s_prev_working = -1;
 static uint8_t s_bl = BL_FULL;
+static bool s_want_setup;
+static uint32_t s_host_since_ms;     /* when a USB host last appeared */
+static bool s_host;
 
 static uint32_t now_ms(void) { return lv_tick_get(); }
 
@@ -102,8 +121,25 @@ static uint8_t kind_act(uint8_t kind)
     }
 }
 
+static void set_hidden(lv_obj_t *obj, bool hidden)
+{
+    if (hidden) lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
+    else        lv_obj_remove_flag(obj, LV_OBJ_FLAG_HIDDEN);
+}
+
 static void render(void)
 {
+    bool setup = !s_connected && s_want_setup;
+    set_hidden(s_setup, !setup);
+    set_hidden(s_setup_note, !setup);
+    set_hidden(s_clawd, setup);
+    set_hidden(s_text, setup);
+    if (setup) {
+        lv_label_set_text(s_headline, "set me up");
+        lv_obj_set_style_text_color(s_headline, COLOR_CLAUDE, 0);
+        return;
+    }
+
     if (!s_connected) {
         clawd_set_asleep();
         lv_label_set_text(s_headline, "zzz");
@@ -189,14 +225,31 @@ static void tick_cb(lv_timer_t *t)
         render();
     }
 
+    bool host = link_host_present();
+    if (host != s_host) {
+        s_host = host;
+        s_host_since_ms = now;
+    }
+    uint32_t quiet_since = s_last_frame_ms > s_host_since_ms ? s_last_frame_ms : s_host_since_ms;
+    bool want_setup = !alive && host && now - quiet_since > SETUP_AFTER_MS;
+    if (want_setup != s_want_setup) {
+        s_want_setup = want_setup;
+        s_last_busy_ms = now;
+        ESP_LOGI(TAG, "setup QR %s", want_setup ? "shown" : "hidden");
+        render();
+    }
+
     if (s_connected && s_state.count > 1 && (int32_t)(now - s_next_rotate_ms) >= 0) {
         s_next_rotate_ms = now + ROTATE_MS;
         select_next_auto();
     }
 
     /* Backlight: bright while anything works, dim after a long quiet spell,
-       nearly off when the Mac is gone. */
-    if (!s_connected) {
+       nearly off when the Mac is gone. The QR stays bright long enough to
+       scan. */
+    if (s_want_setup) {
+        set_backlight(now - s_last_busy_ms > SETUP_BRIGHT_MS ? BL_DIM : BL_FULL);
+    } else if (!s_connected) {
         set_backlight(now - s_last_busy_ms > 60000 ? BL_ASLEEP : BL_DIM);
     } else if (now - s_last_busy_ms > DIM_IDLE_MS) {
         set_backlight(BL_DIM);
@@ -303,14 +356,14 @@ void ui_init(void)
        sits as high as the round edge lets its worst case go. */
     s_headline = make_label(scr, &montserrat_ext_20, COLOR_MUTED, 150, 14, LV_LABEL_LONG_CLIP);
 
-    lv_obj_t *clawd = clawd_create(scr);
-    lv_obj_align(clawd, LV_ALIGN_TOP_MID, 0, 0);
+    s_clawd = clawd_create(scr);
+    lv_obj_align(s_clawd, LV_ALIGN_TOP_MID, 0, 0);
     clawd_set_base_y(40);
 
     /* Name (one or two lines) and status, centred together in the space
        below the scene. The name wraps on words and anything past two lines
        is clipped away whole. */
-    lv_obj_t *text = lv_obj_create(scr);
+    lv_obj_t *text = s_text = lv_obj_create(scr);
     lv_obj_remove_style_all(text);
     lv_obj_set_size(text, 184, 63);
     lv_obj_align(text, LV_ALIGN_TOP_MID, 0, 150);
@@ -323,6 +376,27 @@ void ui_init(void)
     lv_obj_set_style_text_line_space(s_name, 0, 0);
     lv_obj_set_style_max_height(s_name, 2 * lv_font_get_line_height(&montserrat_ext_16), 0);
     s_activity = make_label(text, &montserrat_ext_14, COLOR_MUTED, 150, 0, LV_LABEL_LONG_CLIP);
+
+    /* The QR on a light card, which is also its quiet zone, and a note under
+       it ("Scan to install", 99px @14). Hidden until render() wants them. */
+    s_setup = lv_obj_create(scr);
+    lv_obj_remove_style_all(s_setup);
+    lv_obj_set_size(s_setup, SETUP_QR_PX + 16, SETUP_QR_PX + 16);
+    lv_obj_align(s_setup, LV_ALIGN_TOP_MID, 0, 44);
+    lv_obj_set_style_bg_color(s_setup, COLOR_TEXT, 0);
+    lv_obj_set_style_bg_opa(s_setup, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(s_setup, 10, 0);
+    lv_obj_remove_flag(s_setup, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t *qr = lv_qrcode_create(s_setup);
+    lv_qrcode_set_size(qr, SETUP_QR_PX);
+    lv_qrcode_set_dark_color(qr, COLOR_BG);
+    lv_qrcode_set_light_color(qr, COLOR_TEXT);
+    lv_qrcode_update(qr, SETUP_URL, strlen(SETUP_URL));
+    lv_obj_center(qr);
+
+    s_setup_note = make_label(scr, &montserrat_ext_14, COLOR_MUTED, 150, 193, LV_LABEL_LONG_CLIP);
+    lv_label_set_text(s_setup_note, "Scan to install");
 
     render();
     lv_timer_create(tick_cb, 250, NULL);

@@ -12,5 +12,6 @@ CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
 # Custom montserrat_ext_* fonts live in main/fonts; LVGL still needs one
 # built-in default.
 CONFIG_LV_FONT_MONTSERRAT_14=y
+CONFIG_LV_USE_QRCODE=y
 
 CONFIG_FREERTOS_HZ=1000

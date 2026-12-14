@@ -109,6 +109,11 @@ static void link_task(void *arg)
     }
 }
 
+bool link_host_present(void)
+{
+    return usb_serial_jtag_is_connected();
+}
+
 void link_init(void)
 {
     usb_serial_jtag_driver_config_t cfg = {

@@ -24,6 +24,9 @@ that a session has working for it.
   next. Left alone, the selection moves every 5 s through the working agents.
   It holds still for 30 s after a touch
 - The screen dims after 10 min with nothing working; any touch wakes it
+- **Not set up**: plugged into a computer that sends nothing for 15 s, it
+  shows a QR code that leads to the [Mac side](#mac-side) instructions. On a
+  charger, or while the Mac sleeps, it shows the sleeping Clawd instead
 
 ## Fixed text
 
@@ -33,7 +36,7 @@ lines:
 
 | | words | worst case |
 |---|---|---|
-| headline (20px) | `N working`, `all N idle`, `idle`, `no sessions`, `zzz` | `no sessions`, 116px |
+| headline (20px) | `N working`, `all N idle`, `idle`, `no sessions`, `zzz`, `set me up` | `no sessions`, 116px |
 | status (14px) | Idle, Working, Thinking, Writing, Editing, Reading, Running, Searching, Browsing, Delegating + `· 45s/12m/5h/3d/9d+` | `Delegating · 59m`, about 127px of 150 |
 | name (16px) | what the agent is doing, capped at 32 ASCII chars by the Mac | 32 typical chars, about 272px over two 184px lines |
 
