@@ -8,8 +8,8 @@
    agent gets a whole animated scene; several share the screen. See
    clawd_art.h for the drawing and clawd_sprites.h for the art. */
 
-#define CLAWD_SCENE_W 180
-#define CLAWD_SCENE_H 100
+#define CLAWD_SCENE_W 196
+#define CLAWD_SCENE_H 110
 
 /* Creates the scene canvas; position it horizontally with lv_obj_align and
    vertically with clawd_set_base_y (the hop moves it relative to that). */

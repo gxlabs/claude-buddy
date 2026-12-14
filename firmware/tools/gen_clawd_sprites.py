@@ -16,9 +16,9 @@ ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "assets" / "clawd"
 OUT = ROOT / "main" / "clawd_sprites.c"
 
-SCENE_MAX = (176, 96)                   # a scene must fit this, in the 180x100 canvas
-SCENE_SCALE = 0.5
-PET_SCALES = (0.5, 0.4, 0.3, 0.22, 0.13)    # must match CLAWD_PET_SIZES; the last is the idle mini
+SCENE_MAX = (192, 106)                  # a scene must fit this, in the 196x110 canvas
+SCENE_SCALE = 0.63
+PET_SCALES = (0.6, 0.47, 0.35, 0.25, 0.15)    # must match CLAWD_PET_SIZES; the last is the idle mini
 SCENES = (("work", "COOK"), ("build", "BUILD"), ("send", "SEND"))
 
 

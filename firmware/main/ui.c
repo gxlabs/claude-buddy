@@ -299,29 +299,30 @@ void ui_init(void)
     lv_obj_add_event_cb(scr, screen_gesture_cb, LV_EVENT_GESTURE, NULL);
 
     /* Widths are the measured worst cases plus margin: headline "no sessions"
-       116px @20, activity "Delegating · 59m" about 105px @12. */
-    s_headline = make_label(scr, &montserrat_ext_20, COLOR_MUTED, 150, 20, LV_LABEL_LONG_CLIP);
+       116px @20, activity "Delegating · 59m" about 123px @14. The headline
+       sits as high as the round edge lets its worst case go. */
+    s_headline = make_label(scr, &montserrat_ext_20, COLOR_MUTED, 150, 14, LV_LABEL_LONG_CLIP);
 
     lv_obj_t *clawd = clawd_create(scr);
     lv_obj_align(clawd, LV_ALIGN_TOP_MID, 0, 0);
-    clawd_set_base_y(46);
+    clawd_set_base_y(40);
 
     /* Name (one or two lines) and status, centred together in the space
        below the scene. The name wraps on words and anything past two lines
        is clipped away whole. */
     lv_obj_t *text = lv_obj_create(scr);
     lv_obj_remove_style_all(text);
-    lv_obj_set_size(text, 184, 64);
-    lv_obj_align(text, LV_ALIGN_TOP_MID, 0, 146);
+    lv_obj_set_size(text, 184, 63);
+    lv_obj_align(text, LV_ALIGN_TOP_MID, 0, 150);
     lv_obj_set_flex_flow(text, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(text, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_row(text, 2, 0);
+    lv_obj_set_style_pad_row(text, 0, 0);
     lv_obj_remove_flag(text, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
 
-    s_name = make_label(text, &montserrat_ext_14, COLOR_TEXT, 184, 0, LV_LABEL_LONG_WRAP);
+    s_name = make_label(text, &montserrat_ext_16, COLOR_TEXT, 184, 0, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_line_space(s_name, 0, 0);
-    lv_obj_set_style_max_height(s_name, 2 * lv_font_get_line_height(&montserrat_ext_14), 0);
-    s_activity = make_label(text, &montserrat_ext_12, COLOR_MUTED, 170, 0, LV_LABEL_LONG_CLIP);
+    lv_obj_set_style_max_height(s_name, 2 * lv_font_get_line_height(&montserrat_ext_16), 0);
+    s_activity = make_label(text, &montserrat_ext_14, COLOR_MUTED, 150, 0, LV_LABEL_LONG_CLIP);
 
     render();
     lv_timer_create(tick_cb, 250, NULL);
