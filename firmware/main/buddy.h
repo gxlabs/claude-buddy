@@ -3,13 +3,16 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-/* What the Mac tells us about its Claude Code sessions. Every word the screen
-   shows lives in this firmware; the Mac only sends a short name (<= 10 chars,
-   which fits the name line even if it's all W's), a kind code, and seconds.
-   Sessions arrive pre-sorted: working first. */
+/* What the Mac tells us about its Claude Code agents: every running session,
+   plus each subagent a session has working for it. Every status word the
+   screen shows lives in this firmware; the Mac only sends an id, a name that
+   says what the agent is doing (<= 32 chars, shown on up to two lines), a
+   kind code, and seconds. Agents arrive pre-sorted: working first, subagents
+   right after their session. */
 
-#define BUDDY_MAX_SESSIONS 8
-#define BUDDY_NAME_MAX     10
+#define BUDDY_MAX_SESSIONS 12
+#define BUDDY_NAME_MAX     32
+#define BUDDY_ID_MAX       8
 
 typedef enum {
     KIND_IDLE = 0,
@@ -26,8 +29,10 @@ typedef enum {
 } buddy_kind_t;
 
 typedef struct {
+    char id[BUDDY_ID_MAX + 1];       /* stable across frames; keeps the selection put */
     char name[BUDDY_NAME_MAX + 1];
     uint8_t kind;
+    bool loop;        /* running a /loop: its Clawd carries a circular arrow */
     uint32_t secs;    /* time in current state */
 } buddy_session_t;
 

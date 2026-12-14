@@ -10,10 +10,12 @@
 
 /* Wire format, Mac -> device, one JSON object per line:
 
-     {"s":[{"n":"zoey-baby","k":"edit","t":125}, ...]}
+     {"s":[{"i":"16ed6433","n":"Fix login redirect","k":"edit","t":125}, ...]}
 
-   n: name, clipped to BUDDY_NAME_MAX. k: one of the kind codes below
-   (unknown codes count as plain "working"). t: seconds in that state.
+   One entry per agent (session or subagent). i: stable id, clipped to
+   BUDDY_ID_MAX. n: name, clipped to BUDDY_NAME_MAX. k: one of the kind codes
+   below (unknown codes count as plain "working"). t: seconds in that state.
+   l: optional, 1 when the session is running a /loop.
 
    sent about once a second. A line of just "?" is a probe; we answer
    "CB:ACK\n" so the Mac can tell us apart from other usbmodem devices. */
@@ -71,8 +73,11 @@ static void handle_line(const char *line, int len)
         cJSON_ArrayForEach(it, arr) {
             if (s_state.count >= BUDDY_MAX_SESSIONS) break;
             buddy_session_t *b = &s_state.s[s_state.count++];
+            copy_str(b->id, sizeof(b->id), cJSON_GetObjectItem(it, "i"));
             copy_str(b->name, sizeof(b->name), cJSON_GetObjectItem(it, "n"));
             b->kind = parse_kind(cJSON_GetObjectItem(it, "k"));
+            b->loop = cJSON_IsTrue(cJSON_GetObjectItem(it, "l")) ||
+                      cJSON_GetNumberValue(cJSON_GetObjectItem(it, "l")) > 0;
             const cJSON *t = cJSON_GetObjectItem(it, "t");
             b->secs = (cJSON_IsNumber(t) && t->valuedouble > 0) ? (uint32_t)t->valuedouble : 0;
         }

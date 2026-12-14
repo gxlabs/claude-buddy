@@ -18,7 +18,8 @@ running", do this — no firmware build needed:
    fresh Mac it prompts for Command Line Tools; if so, tell the user to run
    `xcode-select --install` and wait for it to finish.
 2. Dry run: `host/claude_buddy.py --print` — should print the JSON frame it
-   would send (one entry per running Claude Code session, including this one).
+   would send (one entry per running Claude Code session, including this one,
+   plus one per working subagent).
 3. Install: `host/install.sh`. This writes
    `~/Library/LaunchAgents/com.claude-buddy.host.plist` with the **absolute
    path** of `claude_buddy.py`, so the clone must stay where it is (re-run
@@ -49,9 +50,12 @@ regenerates them from `dependencies.lock` and `sdkconfig.defaults`.
 
 ## Conventions
 
-- Everything shown on screen comes from a fixed vocabulary in the firmware;
+- Status and headline words come from a fixed vocabulary in the firmware;
   see the README's "Fixed text" table before adding words (widths are
   measured against the round panel).
-- Session names are capped at 10 ASCII chars by the host, not the device.
+- Names come from the host, capped at 32 ASCII chars there; the device wraps
+  them over two lines.
+- Size limits are duplicated: `MAX_AGENTS`, `NAME_MAX` and `ID_MAX` in
+  `host/claude_buddy.py` must match `firmware/main/buddy.h`.
 - License is GPLv3 (display/touch drivers came from the GPLv3 now-playing
   project) — keep it that way.

@@ -1,5 +1,5 @@
 #include "ui.h"
-#include "spark.h"
+#include "clawd.h"
 #include "display.h"
 
 #include <stdio.h>
@@ -10,19 +10,21 @@
 /* 240x240 round panel.
 
         "2 working"          headline
-          (spark)            the little Claude
-        zoey-baby            selected session
-     Editing · 2m            what it's doing
-         • • ○ •             one dot per session
+       (Clawd) (Clawd)       one Clawd per agent; idle ones are minis
+     Fix login redirect      selected agent, up to two lines
+       Editing · 2m          what it's doing
 
-   The selected session rotates every few seconds; a tap moves to the next.
+   Swipe left or right to step through the agents; a tap also moves to the
+   next. Left alone, the selection rotates through whoever is working.
 
-   Every string here is fixed and was measured against the fonts (see
-   README): nothing the Mac sends can make a line overflow. Labels clip as a
-   last resort; they never scroll or ellipsize. */
+   The headline and status words are fixed and were measured against the
+   fonts (see README). The name comes from the Mac, wraps at word boundaries
+   and is clipped to two lines; it never scrolls or ellipsizes. */
 
 static const char *TAG = "ui";
 
+LV_FONT_DECLARE(montserrat_ext_12);
+LV_FONT_DECLARE(montserrat_ext_14);
 LV_FONT_DECLARE(montserrat_ext_16);
 LV_FONT_DECLARE(montserrat_ext_20);
 
@@ -30,9 +32,9 @@ LV_FONT_DECLARE(montserrat_ext_20);
 #define COLOR_CLAUDE    lv_color_hex(0xD97757)
 #define COLOR_TEXT      lv_color_hex(0xF0EEE6)
 #define COLOR_MUTED     lv_color_hex(0x8F8B84)
-#define COLOR_DOT_IDLE  lv_color_hex(0x4A4743)
 
 #define ROTATE_MS        5000
+#define ROTATE_HOLD_MS    30000              /* no auto-rotate this long after a touch */
 #define DISCONNECT_MS    6000
 #define DIM_IDLE_MS      (10 * 60 * 1000)   /* nothing working this long -> dim */
 #define BL_FULL          255
@@ -42,12 +44,10 @@ LV_FONT_DECLARE(montserrat_ext_20);
 static lv_obj_t *s_headline;
 static lv_obj_t *s_name;
 static lv_obj_t *s_activity;
-static lv_obj_t *s_dots_row;
-static lv_obj_t *s_dots[BUDDY_MAX_SESSIONS];
 
 static buddy_state_t s_state;
 static int s_sel;
-static uint32_t s_last_rotate_ms;
+static uint32_t s_next_rotate_ms;
 static uint32_t s_last_frame_ms;     /* 0 = never connected */
 static uint32_t s_last_busy_ms;      /* last time anything was working / touched */
 static bool s_connected;
@@ -83,20 +83,34 @@ static void set_backlight(uint8_t v)
 
 /* ── Rendering ───────────────────────────────────────────────── */
 
+/* An empty name gives up its line, so the status sits centred on its own. */
+static void set_name(const char *name)
+{
+    lv_label_set_text(s_name, name);
+    if (name[0]) lv_obj_remove_flag(s_name, LV_OBJ_FLAG_HIDDEN);
+    else         lv_obj_add_flag(s_name, LV_OBJ_FLAG_HIDDEN);
+}
+
 static void render(void)
 {
     if (!s_connected) {
-        spark_set_mode(SPARK_SLEEP);
+        clawd_set_asleep();
         lv_label_set_text(s_headline, "zzz");
         lv_obj_set_style_text_color(s_headline, COLOR_MUTED, 0);
-        lv_label_set_text(s_name, "");
+        set_name("");
         lv_label_set_text(s_activity, s_last_frame_ms ? "Mac went quiet" : "Waiting for Mac");
-        lv_obj_add_flag(s_dots_row, LV_OBJ_FLAG_HIDDEN);
         return;
     }
 
+    if (s_sel >= s_state.count) s_sel = 0;
     int working = 0;
-    for (int i = 0; i < s_state.count; i++) working += buddy_working(&s_state.s[i]);
+    bool is_working[BUDDY_MAX_SESSIONS], is_loop[BUDDY_MAX_SESSIONS];
+    for (int i = 0; i < s_state.count; i++) {
+        is_working[i] = buddy_working(&s_state.s[i]);
+        working += is_working[i];
+        is_loop[i] = s_state.s[i].loop;
+    }
+    clawd_set_agents(is_working, is_loop, s_state.count, s_sel);
 
     char head[32];
     if (s_state.count == 0) {
@@ -108,42 +122,43 @@ static void render(void)
     }
     lv_label_set_text(s_headline, head);
     lv_obj_set_style_text_color(s_headline, working ? COLOR_CLAUDE : COLOR_MUTED, 0);
-    spark_set_mode(working ? SPARK_WORKING : SPARK_IDLE);
 
     if (s_state.count == 0) {
-        lv_label_set_text(s_name, "");
+        set_name("");
         lv_label_set_text(s_activity, "Nothing running");
-        lv_obj_add_flag(s_dots_row, LV_OBJ_FLAG_HIDDEN);
         return;
     }
 
-    if (s_sel >= s_state.count) s_sel = 0;
     const buddy_session_t *cur = &s_state.s[s_sel];
-    lv_label_set_text(s_name, cur->name);
+    set_name(cur->name);
     lv_obj_set_style_text_color(s_name, buddy_working(cur) ? COLOR_TEXT : COLOR_MUTED, 0);
 
     char dur[8];
     fmt_dur(dur, sizeof(dur), cur->secs);
     lv_label_set_text_fmt(s_activity, "%s \u00b7 %s",
                           KIND_WORDS[cur->kind < KIND__COUNT ? cur->kind : KIND_WORKING], dur);
+}
 
-    if (s_state.count > 1) {
-        lv_obj_remove_flag(s_dots_row, LV_OBJ_FLAG_HIDDEN);
-        for (int i = 0; i < BUDDY_MAX_SESSIONS; i++) {
-            lv_obj_t *d = s_dots[i];
-            if (i >= s_state.count) {
-                lv_obj_add_flag(d, LV_OBJ_FLAG_HIDDEN);
-                continue;
-            }
-            lv_obj_remove_flag(d, LV_OBJ_FLAG_HIDDEN);
-            int sz = (i == s_sel) ? 10 : 6;
-            lv_obj_set_size(d, sz, sz);
-            lv_obj_set_style_bg_color(d, buddy_working(&s_state.s[i]) ? COLOR_CLAUDE : COLOR_DOT_IDLE, 0);
-            lv_obj_set_style_border_width(d, i == s_sel ? 2 : 0, 0);
+/* ── Selection ───────────────────────────────────────────────── */
+
+static void select_step(int dir)
+{
+    if (s_state.count < 2) return;
+    s_sel = (s_sel + dir + s_state.count) % s_state.count;
+    render();
+}
+
+/* Auto-rotate: the next working agent, or just the next one if all are idle. */
+static void select_next_auto(void)
+{
+    for (int n = 1; n <= s_state.count; n++) {
+        int i = (s_sel + n) % s_state.count;
+        if (buddy_working(&s_state.s[i])) {
+            if (i != s_sel) { s_sel = i; render(); }
+            return;
         }
-    } else {
-        lv_obj_add_flag(s_dots_row, LV_OBJ_FLAG_HIDDEN);
     }
+    select_step(1);
 }
 
 /* ── Timers ──────────────────────────────────────────────────── */
@@ -161,10 +176,9 @@ static void tick_cb(lv_timer_t *t)
         render();
     }
 
-    if (s_connected && s_state.count > 1 && now - s_last_rotate_ms >= ROTATE_MS) {
-        s_last_rotate_ms = now;
-        s_sel = (s_sel + 1) % s_state.count;
-        render();
+    if (s_connected && s_state.count > 1 && (int32_t)(now - s_next_rotate_ms) >= 0) {
+        s_next_rotate_ms = now + ROTATE_MS;
+        select_next_auto();
     }
 
     /* Backlight: bright while anything works, dim after a long quiet spell,
@@ -181,11 +195,21 @@ static void tick_cb(lv_timer_t *t)
 static void screen_click_cb(lv_event_t *e)
 {
     (void)e;
-    if (s_state.count > 1) {
-        s_sel = (s_sel + 1) % s_state.count;
-        s_last_rotate_ms = now_ms();
-        render();
-    }
+    s_next_rotate_ms = now_ms() + ROTATE_HOLD_MS;
+    select_step(1);
+}
+
+/* Swipe left for the next agent, right for the previous one. */
+static void screen_gesture_cb(lv_event_t *e)
+{
+    (void)e;
+    lv_indev_t *indev = lv_indev_active();
+    if (!indev) return;
+    lv_dir_t dir = lv_indev_get_gesture_dir(indev);
+    if (dir != LV_DIR_LEFT && dir != LV_DIR_RIGHT) return;
+    lv_indev_wait_release(indev);      /* so the swipe doesn't also count as a tap */
+    s_next_rotate_ms = now_ms() + ROTATE_HOLD_MS;
+    select_step(dir == LV_DIR_LEFT ? 1 : -1);
 }
 
 /* ── Public ──────────────────────────────────────────────────── */
@@ -205,9 +229,10 @@ void ui_set_state(const buddy_state_t *st)
 {
     if (!lvgl_port_lock(100)) return;
 
-    /* Keep the same session selected across updates if it's still there. */
-    char sel_name[sizeof(st->s[0].name)] = "";
-    if (s_sel < s_state.count) strcpy(sel_name, s_state.s[s_sel].name);
+    /* Keep the same agent selected across updates if it's still there. */
+    int prev_sel = s_sel;
+    char sel_id[sizeof(st->s[0].id)] = "";
+    if (s_sel < s_state.count) strcpy(sel_id, s_state.s[s_sel].id);
 
     s_state = *st;
     s_last_frame_ms = now_ms();
@@ -215,12 +240,16 @@ void ui_set_state(const buddy_state_t *st)
     int working = 0;
     for (int i = 0; i < st->count; i++) working += buddy_working(&st->s[i]);
     if (working) s_last_busy_ms = s_last_frame_ms;
-    if (s_prev_working > 0 && working < s_prev_working) spark_hop();  /* someone finished */
+    if (s_prev_working > 0 && working < s_prev_working) clawd_hop();  /* someone finished */
     s_prev_working = working;
 
-    s_sel = 0;
-    for (int i = 0; i < st->count; i++) {
-        if (strcmp(st->s[i].name, sel_name) == 0) { s_sel = i; break; }
+    if (sel_id[0]) {
+        s_sel = 0;
+        for (int i = 0; i < st->count; i++) {
+            if (strcmp(st->s[i].id, sel_id) == 0) { s_sel = i; break; }
+        }
+    } else {
+        s_sel = prev_sel < st->count ? prev_sel : 0;   /* no ids: hold the position */
     }
 
     if (!s_connected) {
@@ -254,36 +283,32 @@ void ui_init(void)
     lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
     lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_event_cb(scr, screen_click_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_add_event_cb(scr, screen_gesture_cb, LV_EVENT_GESTURE, NULL);
 
     /* Widths are the measured worst cases plus margin: headline "no sessions"
-       116px @20, name 10 x W = 180px @16, activity "Delegating · 59m" 139px
-       @16. */
-    s_headline = make_label(scr, &montserrat_ext_20, COLOR_MUTED, 150, 22, LV_LABEL_LONG_CLIP);
+       116px @20, activity "Delegating · 59m" about 105px @12. */
+    s_headline = make_label(scr, &montserrat_ext_20, COLOR_MUTED, 150, 20, LV_LABEL_LONG_CLIP);
 
-    lv_obj_t *spark = spark_create(scr, 0);
-    lv_obj_align(spark, LV_ALIGN_TOP_MID, 0, 0);
-    spark_set_base_y(50);
+    lv_obj_t *clawd = clawd_create(scr);
+    lv_obj_align(clawd, LV_ALIGN_TOP_MID, 0, 0);
+    clawd_set_base_y(46);
 
-    s_name     = make_label(scr, &montserrat_ext_16, COLOR_TEXT, 184, 152, LV_LABEL_LONG_CLIP);
-    s_activity = make_label(scr, &montserrat_ext_16, COLOR_MUTED, 170, 176, LV_LABEL_LONG_CLIP);
+    /* Name (one or two lines) and status, centred together in the space
+       below the scene. The name wraps on words and anything past two lines
+       is clipped away whole. */
+    lv_obj_t *text = lv_obj_create(scr);
+    lv_obj_remove_style_all(text);
+    lv_obj_set_size(text, 184, 64);
+    lv_obj_align(text, LV_ALIGN_TOP_MID, 0, 146);
+    lv_obj_set_flex_flow(text, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(text, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(text, 2, 0);
+    lv_obj_remove_flag(text, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
 
-    s_dots_row = lv_obj_create(scr);
-    lv_obj_remove_style_all(s_dots_row);
-    lv_obj_set_size(s_dots_row, 150, 14);
-    lv_obj_align(s_dots_row, LV_ALIGN_TOP_MID, 0, 204);
-    lv_obj_set_flex_flow(s_dots_row, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(s_dots_row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(s_dots_row, 7, 0);
-    lv_obj_remove_flag(s_dots_row, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
-    for (int i = 0; i < BUDDY_MAX_SESSIONS; i++) {
-        lv_obj_t *d = lv_obj_create(s_dots_row);
-        lv_obj_remove_style_all(d);
-        lv_obj_set_style_radius(d, LV_RADIUS_CIRCLE, 0);
-        lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
-        lv_obj_set_style_border_color(d, COLOR_TEXT, 0);
-        lv_obj_remove_flag(d, LV_OBJ_FLAG_CLICKABLE);
-        s_dots[i] = d;
-    }
+    s_name = make_label(text, &montserrat_ext_14, COLOR_TEXT, 184, 0, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_line_space(s_name, 0, 0);
+    lv_obj_set_style_max_height(s_name, 2 * lv_font_get_line_height(&montserrat_ext_14), 0);
+    s_activity = make_label(text, &montserrat_ext_12, COLOR_MUTED, 170, 0, LV_LABEL_LONG_CLIP);
 
     render();
     lv_timer_create(tick_cb, 250, NULL);
