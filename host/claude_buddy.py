@@ -28,6 +28,7 @@ import glob
 import json
 import os
 import select
+import signal
 import sys
 import termios
 import time
@@ -35,6 +36,9 @@ import tty
 
 CLAUDE_DIR = os.path.expanduser("~/.claude")
 SEND_EVERY_S = 1.0
+PROBE_LIMIT_S = 3.0      # a probe that blocks longer than this is abandoned
+PROBE_RETRY_S = 3.0      # wait before probing a silent port again; doubles each
+PROBE_RETRY_MAX_S = 60.0 # time up to this, so we don't fill its buffers
 MAX_AGENTS = 12  # must match BUDDY_MAX_SESSIONS in firmware/main/buddy.h
 MAX_IDLE = 0     # idle sessions aren't sent; the display's strip of minis holds 8
 TAIL_BYTES = 64 * 1024
@@ -330,11 +334,15 @@ class Device:
     def __init__(self):
         self.fd = None
         self.path = None
+        self._retry = {}  # silent port -> (earliest next probe, delay after that)
 
     def _open(self, path):
         fd = os.open(path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
         try:
-            tty.setraw(fd)
+            # TCSANOW, not the default TCSAFLUSH: that one waits for queued
+            # output to drain, which is forever on a device that never reads
+            # its serial port (our own probes are what queue up there).
+            tty.setraw(fd, termios.TCSANOW)
             attrs = termios.tcgetattr(fd)
             attrs[2] |= termios.CLOCAL
             termios.tcsetattr(fd, termios.TCSANOW, attrs)
@@ -343,12 +351,15 @@ class Device:
         return fd
 
     def _probe(self, path):
-        """Open `path` and check a Claude Buddy answers. Returns fd or None."""
+        """Open `path` and check a Claude Buddy answers. Returns fd or None.
+
+        Other usbmodem devices get probed too, and one that ignores its serial
+        port can make a tty call block, so an alarm bounds the whole probe.
+        """
+        fd = None
+        signal.setitimer(signal.ITIMER_REAL, PROBE_LIMIT_S)
         try:
             fd = self._open(path)
-        except OSError:
-            return None
-        try:
             termios.tcflush(fd, termios.TCIOFLUSH)
             os.write(fd, b"\n?\n")
             buf = b""
@@ -358,19 +369,35 @@ class Device:
                 if r:
                     buf += os.read(fd, 256)
                     if b"CB:ACK" in buf:
+                        signal.setitimer(signal.ITIMER_REAL, 0)
                         return fd
+            # Nobody read the probe: drop it so it can't hold up the close.
+            termios.tcflush(fd, termios.TCOFLUSH)
+        except OSError:  # includes the alarm's TimeoutError
+            pass
+        try:
+            if fd is not None:
+                os.close(fd)
         except OSError:
             pass
-        os.close(fd)
+        signal.setitimer(signal.ITIMER_REAL, 0)
         return None
 
     def connect(self):
-        for path in sorted(glob.glob("/dev/cu.usbmodem*")):
+        paths = sorted(glob.glob("/dev/cu.usbmodem*"))
+        for gone in set(self._retry) - set(paths):
+            del self._retry[gone]
+        for path in paths:
+            due, delay = self._retry.get(path, (0.0, PROBE_RETRY_S))
+            if time.time() < due:
+                continue
             fd = self._probe(path)
             if fd is not None:
+                self._retry.pop(path, None)
                 self.fd, self.path = fd, path
                 log(f"connected to {path}")
                 return True
+            self._retry[path] = (time.time() + delay, min(delay * 2, PROBE_RETRY_MAX_S))
         return False
 
     def send(self, line):
@@ -401,6 +428,10 @@ class Device:
         self.fd = self.path = None
 
 
+def _on_alarm(signum, frame):
+    raise TimeoutError("serial port call blocked")
+
+
 def log(msg):
     print(time.strftime("%H:%M:%S"), msg, flush=True)
 
@@ -410,6 +441,7 @@ def main():
         print(json.dumps({"s": collect_agents()}, ensure_ascii=False, indent=2))
         return
 
+    signal.signal(signal.SIGALRM, _on_alarm)
     dev = Device()
     while True:
         if dev.fd is None and not dev.connect():
