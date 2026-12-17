@@ -32,7 +32,6 @@ typedef struct {
     char id[BUDDY_ID_MAX + 1];       /* stable across frames; keeps the selection put */
     char name[BUDDY_NAME_MAX + 1];
     uint8_t kind;
-    bool loop;        /* running a /loop: its Clawd carries a circular arrow */
     uint32_t secs;    /* time in current state */
 } buddy_session_t;
 

@@ -16,7 +16,6 @@ Where the data comes from (all local, read-only):
 Once a second it sends one JSON line to the device, one entry per agent (each
 session, plus each subagent still working for it):
   {"s":[{"i":"16ed6433","n":"Fix login redirect","k":"edit","t":125}, ...]}
-A session running a /loop also carries "l":1, and gets a circular arrow.
 
 The device owns every status word it displays; this side only sends an id, an
 ASCII name saying what the agent is doing (NAME_MAX chars, which the display
@@ -168,52 +167,6 @@ def read_activity(path):
     return kind
 
 
-_loop_state = {}  # transcript path -> [bytes read so far, is a loop]
-
-LOOP_MARKS = (b"/loop</command-name>", b'"name":"ScheduleWakeup"', b"scheduled_task_fire")
-
-
-def read_loop(path):
-    """Whether a session is running a /loop, from its transcript.
-
-    The latest of these decides: a /loop prompt or a scheduled wake-up firing
-    (a loop), or a ScheduleWakeup call (a loop unless it stops one). Reads the
-    whole transcript once, then only what was appended.
-    """
-    if not path:
-        return False
-    state = _loop_state.setdefault(path, [0, False])
-    try:
-        if os.stat(path).st_size < state[0]:
-            state[:] = [0, False]
-        with open(path, "rb") as f:
-            f.seek(state[0])
-            data = f.read()
-    except OSError:
-        return state[1]
-    end = data.rfind(b"\n") + 1  # leave a half-written last line for next time
-    state[0] += end
-    for raw in data[:end].splitlines():
-        if not any(mark in raw for mark in LOOP_MARKS):
-            continue
-        try:
-            entry = json.loads(raw)
-        except ValueError:
-            continue
-        etype = entry.get("type")
-        content = (entry.get("message") or {}).get("content")
-        if etype == "system" and entry.get("subtype") == "scheduled_task_fire":
-            state[1] = True
-        elif etype == "user" and isinstance(content, str):
-            if "<command-name>/loop</command-name>" in content:
-                state[1] = True
-        elif etype == "assistant" and isinstance(content, list):
-            for block in content:
-                if block.get("type") == "tool_use" and block.get("name") == "ScheduleWakeup":
-                    state[1] = not (block.get("input") or {}).get("stop")
-    return state[1]
-
-
 _finished_subagents = set()  # meta paths; finished is final, so never re-read
 
 
@@ -296,7 +249,6 @@ def collect_agents():
             "n": short_name(name),
             "k": read_activity(transcript) if working else "idle",
             "t": max(0, int(now - since_ms / 1000.0)),
-            **({"l": 1} if read_loop(transcript) else {}),
             "_since": since_ms,
             "_subagents": collect_subagents(transcript, now),
             "_pane": pane,

@@ -74,18 +74,6 @@ static void disc(uint16_t *buf, int buf_w, int buf_h, int ox, int oy, const claw
     }
 }
 
-/* Circular arrow, 7x7, bit n = column n; `u` screen pixels per bit. */
-static const uint8_t LOOP_ROWS[7] = { 0x5C, 0x62, 0x71, 0x01, 0x41, 0x22, 0x1C };
-
-static void draw_loop(uint16_t *buf, int buf_w, int buf_h, int x, int y, int u, uint16_t color)
-{
-    for (int r = 0; r < 7; r++) {
-        for (int c = 0; c < 7; c++) {
-            if (LOOP_ROWS[r] & (1u << c)) fill(buf, buf_w, buf_h, x + c * u, y + r * u, u, u, color);
-        }
-    }
-}
-
 /* ── Scene layout ────────────────────────────────────────────── */
 
 #define MINI_SIZE     (CLAWD_PET_SIZES - 1)
@@ -93,11 +81,9 @@ static void draw_loop(uint16_t *buf, int buf_w, int buf_h, int x, int y, int u, 
 #define BIG_SIZES     (CLAWD_PET_SIZES - 1)
 #define MINI_STRIP_H  (clawd_pets[MINI_SIZE].h + 6)   /* mini + marker + padding */
 
-/* Per size: the gap to the next Clawd, the room below for the marker, and
-   the scale of the loop arrow. */
+/* Per size: the gap to the next Clawd and the room below for the marker. */
 static const uint8_t GAP_X[CLAWD_PET_SIZES]  = { 10, 8, 6, 4, MINI_GAP };
 static const uint8_t ROOM_Y[CLAWD_PET_SIZES] = { 8, 7, 5, 4, 4 };
-static const uint8_t LOOP_U[CLAWD_PET_SIZES] = { 2, 1, 1, 1, 1 };
 
 static bool solo(const clawd_scene_t *scene)
 {
@@ -133,11 +119,6 @@ static void draw_solo(uint16_t *buf, int buf_w, int buf_h, const clawd_scene_t *
         const clawd_disc_t *d = &def->discs[(scene->step % def->n_steps) * def->discs_per_step];
         for (int i = 0; i < def->discs_per_step; i++) disc(buf, buf_w, buf_h, ox, oy, &d[i]);
     }
-    /* Props are on Clawd's right in every scene, so the arrow goes left. */
-    if (scene->big[0].loop) {
-        int x = ox + def->body_x - 7 * 2 - 6;
-        draw_loop(buf, buf_w, buf_h, x < 0 ? 0 : x, oy + def->body_y, 2, pal->marker);
-    }
 }
 
 static void draw_pet(uint16_t *buf, int buf_w, int buf_h, int size, int x, int y, const clawd_actor_t *a,
@@ -150,9 +131,6 @@ static void draw_pet(uint16_t *buf, int buf_w, int buf_h, int size, int x, int y
     int bob = a->tone == CLAWD_TONE_ACTIVE && ((t / 3) & 1) ? -1 : 0;    /* working: a little bounce */
 
     blit(buf, buf_w, buf_h, &pet->frames[frame], x, y + bob, a->tone);
-    /* The sprite's top corners are empty (the arms sit lower), so the arrow
-       fits in the right one. */
-    if (a->loop) draw_loop(buf, buf_w, buf_h, x + pet->w - 7 * LOOP_U[size], y, LOOP_U[size], pal->marker);
     if (marked) {
         int bar = size == 0 ? 2 : 1;
         fill(buf, buf_w, buf_h, x + pet->w / 4, y + pet->h + 2, pet->w / 2, bar, pal->marker);

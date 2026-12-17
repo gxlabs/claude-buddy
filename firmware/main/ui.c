@@ -151,15 +151,14 @@ static void render(void)
 
     if (s_sel >= s_state.count) s_sel = 0;
     int working = 0;
-    bool is_working[BUDDY_MAX_SESSIONS], is_loop[BUDDY_MAX_SESSIONS];
+    bool is_working[BUDDY_MAX_SESSIONS];
     uint8_t act[BUDDY_MAX_SESSIONS];
     for (int i = 0; i < s_state.count; i++) {
         is_working[i] = buddy_working(&s_state.s[i]);
         working += is_working[i];
-        is_loop[i] = s_state.s[i].loop;
         act[i] = kind_act(s_state.s[i].kind);
     }
-    clawd_set_agents(is_working, is_loop, act, s_state.count, s_sel);
+    clawd_set_agents(is_working, act, s_state.count, s_sel);
 
     char head[32];
     if (s_state.count == 0) {

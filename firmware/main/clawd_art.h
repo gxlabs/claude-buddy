@@ -11,8 +11,7 @@
    posting a letter, by what the agent is doing. With nothing working, Clawd
    juggles. Several agents share the screen as plain Clawds, as large as fits,
    and idle ones line up as a strip of small ones along the bottom. One of
-   them can carry the selection marker, and one running a /loop carries a
-   circular arrow. */
+   them can carry the selection marker. */
 
 #define CLAWD_MAX_BIG   12
 #define CLAWD_MAX_MINI  8
@@ -24,7 +23,6 @@ typedef enum { CLAWD_ACT_COOK, CLAWD_ACT_BUILD, CLAWD_ACT_SEND, CLAWD_ACT__COUNT
 
 typedef struct {
     uint8_t tone;                      /* clawd_tone_t */
-    uint8_t loop;                      /* big only: carries the circular arrow */
     uint8_t act;                       /* big only: clawd_act_t */
 } clawd_actor_t;
 

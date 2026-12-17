@@ -19,11 +19,11 @@ void clawd_set_base_y(int y);
 /* Mac not connected: one grey Clawd, sat down with its eyes shut. */
 void clawd_set_asleep(void);
 
-/* working[i] says whether agent i is working, loop[i] whether it runs a
-   /loop (it gets a circular arrow) and act[i] (clawd_act_t) what it is shown
-   doing when it has the screen to itself; `selected` gets the marker.
+/* working[i] says whether agent i is working and act[i] (clawd_act_t) what
+   it is shown doing when it has the screen to itself; `selected` gets the
+   marker.
    count == 0 shows a single Clawd, juggling. */
-void clawd_set_agents(const bool *working, const bool *loop, const uint8_t *act, int count, int selected);
+void clawd_set_agents(const bool *working, const uint8_t *act, int count, int selected);
 
 /* Little hop, e.g. when an agent finishes. */
 void clawd_hop(void);

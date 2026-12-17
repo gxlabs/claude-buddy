@@ -14,9 +14,9 @@ that a session has working for it.
   reply or hands work to a subagent, and cooking otherwise. Several agents
   share the screen as plain Clawds that shrink as more start, and up to 12
   fit. With nothing working, Clawd juggles. Idle sessions are not shown: the
-  Mac leaves them out of what it sends. A session running a `/loop` carries a
-  circular arrow. The scene hops when an agent finishes. A single grey Clawd
-  sits with its eyes shut when the Mac isn't sending anything
+  Mac leaves them out of what it sends. The scene hops when an agent
+  finishes. A single grey Clawd sits with its eyes shut when the Mac isn't
+  sending anything
 - **Agent line**: one agent at a time, marked by a bar under its Clawd. It
   shows what the agent is doing and a status such as `Editing · 2m`
   or `Running · 40s`
@@ -130,8 +130,7 @@ One entry per agent, at most 12. Idle sessions are left out (`MAX_IDLE` in
 the host script). `i` is a stable id (at most 8 chars) that keeps the selection on the same agent between frames.
 `n` is the name (at most 32 chars), `k` one of `idle work think write edit
 read bash search web agent`, and `t` the number of seconds in that state. The
-device turns the code into a word; unknown codes show as Working. A session
-running a `/loop` also carries `"l":1`.
+device turns the code into a word; unknown codes show as Working.
 
 A line containing only `?` is a probe, and the device answers `CB:ACK`. With no
 frame for 6 s the display falls back to its sleeping state.

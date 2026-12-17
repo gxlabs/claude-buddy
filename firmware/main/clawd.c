@@ -20,7 +20,7 @@ static clawd_scene_t s_prev;
 static int s_base_y;
 
 static bool s_asleep = true;
-static bool s_working[MAX_AGENTS], s_loop[MAX_AGENTS];
+static bool s_working[MAX_AGENTS];
 static uint8_t s_act[MAX_AGENTS];
 static int s_count, s_selected;
 
@@ -45,7 +45,6 @@ static void build_scene(clawd_scene_t *sc, uint32_t now)
             if (sc->n_big >= CLAWD_MAX_BIG) continue;
             if (i == s_selected && s_count > 1) sc->marked_big = sc->n_big;
             sc->big[sc->n_big].tone = CLAWD_TONE_ACTIVE;
-            sc->big[sc->n_big].loop = s_loop[i];
             sc->big[sc->n_big].act = s_act[i];
             sc->n_big++;
         } else if (s_count > 1) {
@@ -109,7 +108,7 @@ void clawd_set_asleep(void)
     s_asleep = true;
 }
 
-void clawd_set_agents(const bool *working, const bool *loop, const uint8_t *act, int count, int selected)
+void clawd_set_agents(const bool *working, const uint8_t *act, int count, int selected)
 {
     if (count > MAX_AGENTS) count = MAX_AGENTS;
     s_asleep = false;
@@ -117,7 +116,6 @@ void clawd_set_agents(const bool *working, const bool *loop, const uint8_t *act,
     s_selected = selected;
     for (int i = 0; i < count; i++) {
         s_working[i] = working[i];
-        s_loop[i] = loop[i];
         s_act[i] = act[i];
     }
 }
